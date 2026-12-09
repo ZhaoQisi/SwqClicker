@@ -10,15 +10,19 @@ namespace AshClicker
     {
         private readonly ListView mainListView;
         private readonly bool sameKeyRepeatAvailable;
+        private readonly ListViewItem editingItem;
         private readonly BackgroundSkin backgroundSkin;
         private readonly Timer backgroundTimer;
         private bool backgroundTransparent;
 
-        public KeySelectionFrame(ListView mainListView, bool sameKeyRepeatAvailable)
+        public KeySelectionFrame(ListView mainListView, bool sameKeyRepeatAvailable, ListViewItem editingItem = null)
         {
             this.mainListView = mainListView;
             this.sameKeyRepeatAvailable = sameKeyRepeatAvailable;
+            this.editingItem = editingItem;
             InitializeComponent();
+            if (editingItem != null) Text = "修改键位";
+            comboBox1.DropDownStyle = ComboBoxStyle.DropDownList;
             StartPosition = FormStartPosition.CenterParent;
 
             backgroundSkin = new BackgroundSkin(
@@ -42,6 +46,16 @@ namespace AshClicker
                 return;
             }
 
+            foreach (ListViewItem item in mainListView.Items)
+            {
+                if (item != editingItem && item.Tag is AshKeypress existing &&
+                    existing.UserPress.VKey == userPress.VKey)
+                {
+                    MessageBox.Show(this, "这个「按下的键」已被其他键位使用，请换一个。", "按键冲突");
+                    return;
+                }
+            }
+
             var name = textBoxName.Text.Trim();
             if (name.Length > 6)
             {
@@ -53,8 +67,19 @@ namespace AshClicker
                 name = AshConfigPool.Instance.NextDefaultSchemeName();
             }
 
-            mainListView.Items.Add(AshUtil.CreateKeyMappingItem(name, userPress, willPress, comboBox1.SelectedIndex));
+            var updatedItem = AshUtil.CreateKeyMappingItem(name, userPress, willPress, comboBox1.SelectedIndex);
+            if (editingItem == null)
+            {
+                mainListView.Items.Add(updatedItem);
+            }
+            else
+            {
+                editingItem.Text = updatedItem.Text;
+                editingItem.SubItems[1].Text = updatedItem.SubItems[1].Text;
+                editingItem.Tag = updatedItem.Tag;
+            }
             AshConfigPool.Instance.UpdateFromList(mainListView);
+            DialogResult = DialogResult.OK;
             Close();
         }
 
@@ -63,6 +88,7 @@ namespace AshClicker
             if (sender is TextBox textBox)
             {
                 var key = AshKeyMap.Get(e.KeyValue);
+                if (key == null) return;
                 textBox.Tag = key;
                 textBox.Text = key.ShortName;
                 e.SuppressKeyPress = true;
@@ -72,10 +98,13 @@ namespace AshClicker
 
         private void KeySelectionFrame_Load(object sender, EventArgs e)
         {
-            comboBox1.SelectedIndex = 0;
-            textBox1.Tag = null;
-            textBox2.Tag = null;
-            textBoxName.Text = AshConfigPool.Instance.NextDefaultSchemeName();
+            var existing = editingItem == null ? null : editingItem.Tag as AshKeypress;
+            comboBox1.SelectedIndex = existing != null && existing.Mode == 1 ? 1 : 0;
+            textBox1.Tag = existing == null ? null : existing.UserPress;
+            textBox2.Tag = existing == null ? null : existing.WillPress;
+            textBox1.Text = existing == null ? "（按下选择）" : existing.UserPress.ShortName;
+            textBox2.Text = existing == null ? "（按下选择）" : existing.WillPress.ShortName;
+            textBoxName.Text = existing == null ? AshConfigPool.Instance.NextDefaultSchemeName() : existing.Name;
             UpdateAddButton();
             RefreshBackground();
             backgroundTimer.Start();
@@ -135,7 +164,7 @@ namespace AshClicker
                                  userPress.VKey == willPress.VKey;
 
             button1.Enabled = !sameKeyBlocked;
-            button1.Text = sameKeyBlocked ? "同键连发需驱动" : "添加按键";
+            button1.Text = sameKeyBlocked ? "同键连发需驱动" : editingItem == null ? "添加按键" : "保存修改";
         }
     }
 }

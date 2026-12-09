@@ -32,6 +32,8 @@ namespace AshClicker
         private int _registeredToggleKey;
         private readonly List<int> _activeSchemes = new List<int>();
         private MiniStatusForm mini;
+        private bool editingKeyBinding;
+        private bool mainPositionLoaded;
         private Panel listHeaderDivider;
         private ToolTip infoToolTip;
         private CircleExclamation pauseInfoIcon;
@@ -54,6 +56,7 @@ namespace AshClicker
 
             Console.WriteLine($"Informational Version: {infoVersion}");
             InitializeComponent();
+            listView1.MouseDoubleClick += ListView1_MouseDoubleClick;
 
             listHeaderDivider = new Panel
             {
@@ -75,6 +78,7 @@ namespace AshClicker
 
             infoToolTip.SetToolTip(label7, "按住暂停键暂停按键功能，松开按键后恢复按键。");
             infoToolTip.SetToolTip(buttonPauseHotkey, "按住暂停键暂停按键功能，松开按键后恢复按键。");
+            infoToolTip.SetToolTip(listView1, "双击键位可修改方案名称、绑定按键和模式。");
 
             pauseInfoIcon = new CircleExclamation { Visible = false };
             Controls.Add(pauseInfoIcon);
@@ -372,6 +376,8 @@ namespace AshClicker
 
 
             AshConfigPool.Instance.LoadConfig();
+            RestoreMainWindowPosition();
+            mainPositionLoaded = true;
             LoadActiveProfileToList();
             LayoutProfileTabs();
             UpdateProfileTabs();
@@ -893,7 +899,7 @@ namespace AshClicker
 
         private void StartClicker()
         {
-            if (started) return;
+            if (started || editingKeyBinding) return;
 
             if (!ValidateHotkeys()) return;
 
@@ -1075,6 +1081,7 @@ namespace AshClicker
         {
             if (WindowState == FormWindowState.Minimized)
             {
+                SaveMainWindowPosition();
                 ShowMiniStatus();
             }
             else
@@ -1086,6 +1093,48 @@ namespace AshClicker
             LayoutProfileTabs();
         }
 
+        private void RestoreMainWindowPosition()
+        {
+            var config = AshConfigPool.Instance;
+            if (!config.MainWindowX.HasValue || !config.MainWindowY.HasValue) return;
+
+            var savedBounds = new Rectangle(
+                new Point(config.MainWindowX.Value, config.MainWindowY.Value), Size);
+            var area = Screen.FromRectangle(savedBounds).WorkingArea;
+            StartPosition = FormStartPosition.Manual;
+            Location = new Point(
+                Math.Max(area.Left, Math.Min(savedBounds.Left, area.Right - Width)),
+                Math.Max(area.Top, Math.Min(savedBounds.Top, area.Bottom - Height)));
+        }
+
+        private void SaveMainWindowPosition()
+        {
+            if (!mainPositionLoaded) return;
+
+            // 最小化后的 Location 是系统隐藏坐标，必须保存正常窗口的位置。
+            var bounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+            if (bounds.Width <= 0 || bounds.Height <= 0) return;
+
+            var config = AshConfigPool.Instance;
+            if (config.MainWindowX == bounds.Left && config.MainWindowY == bounds.Top) return;
+
+            config.MainWindowX = bounds.Left;
+            config.MainWindowY = bounds.Top;
+            config.SaveConfig();
+        }
+
+        protected override void OnResizeEnd(EventArgs e)
+        {
+            base.OnResizeEnd(e);
+            SaveMainWindowPosition();
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            SaveMainWindowPosition();
+            base.OnFormClosing(e);
+        }
+
         private void ShowMiniStatus()
         {
             if (mini == null || mini.IsDisposed)
@@ -1093,38 +1142,22 @@ namespace AshClicker
                 mini = new MiniStatusForm();
                 mini.RestoreRequested += (s, e) => RestoreFromMini();
                 mini.ExitRequested += (s, e) => Close();
-
-                // 只在第一次显示时放到默认位置，之后记住用户拖动的位置
-                mini.MoveToDefaultPosition();
             }
 
             UpdateMiniStatus();
 
             if (!mini.Visible)
             {
-                if (!IsOnAnyScreen(mini.Bounds))
-                {
-                    mini.MoveToDefaultPosition();
-                }
-
+                mini.RestorePosition();
                 mini.Show();
             }
-        }
-
-        private static bool IsOnAnyScreen(Rectangle bounds)
-        {
-            foreach (var screen in Screen.AllScreens)
-            {
-                if (screen.WorkingArea.IntersectsWith(bounds)) return true;
-            }
-
-            return false;
         }
 
         private void HideMiniStatus()
         {
             if (mini != null && !mini.IsDisposed && mini.Visible)
             {
+                mini.SavePosition();
                 mini.Hide();
             }
         }
@@ -1190,10 +1223,41 @@ namespace AshClicker
 
         private void buttonAddKey_Click(object sender, EventArgs e)
         {
-            var frame = new KeySelectionFrame(listView1, SameKeyRepeatAllowed);
-            frame.StartPosition = FormStartPosition.Manual;
-            frame.Location = GetCenteredChildLocation(frame);
-            frame.Show(this);
+            ShowKeyBindingEditor(null);
+        }
+
+        private void ListView1_MouseDoubleClick(object sender, MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left) return;
+            var item = listView1.HitTest(e.Location).Item;
+            if (item == null || !(item.Tag is AshKeypress)) return;
+
+            if (started)
+            {
+                MessageBox.Show(this, "请先关闭按键功能，再修改绑定信息。", "修改键位");
+                return;
+            }
+
+            ShowKeyBindingEditor(item);
+        }
+
+        private void ShowKeyBindingEditor(ListViewItem item)
+        {
+            if (started || editingKeyBinding) return;
+            editingKeyBinding = true;
+            try
+            {
+                using (var frame = new KeySelectionFrame(listView1, SameKeyRepeatAllowed, item))
+                {
+                    frame.StartPosition = FormStartPosition.Manual;
+                    frame.Location = GetCenteredChildLocation(frame);
+                    frame.ShowDialog(this);
+                }
+            }
+            finally
+            {
+                editingKeyBinding = false;
+            }
         }
 
         private void buttonDeleteKey_Click(object sender, EventArgs e)
@@ -1407,6 +1471,7 @@ namespace AshClicker
 
             if (mini != null && !mini.IsDisposed)
             {
+                mini.SavePosition();
                 mini.Close();
                 mini = null;
             }

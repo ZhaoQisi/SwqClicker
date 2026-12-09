@@ -59,6 +59,14 @@ namespace AshClicker
         /// <summary>暂停键，0 表示未设置。</summary>
         public int PauseKey { get; set; }
 
+        /// <summary>小状态条上次的位置；旧配置未保存位置时使用默认位置。</summary>
+        public int? MiniWindowX { get; set; }
+        public int? MiniWindowY { get; set; }
+
+        /// <summary>主窗口上次的正常显示位置，与小状态条的位置独立保存。</summary>
+        public int? MainWindowX { get; set; }
+        public int? MainWindowY { get; set; }
+
         /// <summary>获取当前配置「按下的键 -> 连发的键」与「按下的键 -> 模式」的副本。</summary>
         public void GetMaps(out Dictionary<int, int> outKeyMap, out Dictionary<int, int> outModeMap)
         {
@@ -284,7 +292,11 @@ namespace AshClicker
                     PressDelay = PressDelay,
                     ReleaseDelay = ReleaseDelay,
                     ToggleKey = ToggleKey,
-                    PauseKey = PauseKey
+                    PauseKey = PauseKey,
+                    MiniWindowX = MiniWindowX,
+                    MiniWindowY = MiniWindowY,
+                    MainWindowX = MainWindowX,
+                    MainWindowY = MainWindowY
                 };
                 var json = JsonConvert.SerializeObject(configData, Formatting.Indented);
                 File.WriteAllText(ConfigFilePath, json);
@@ -320,6 +332,10 @@ namespace AshClicker
                 ReleaseDelay = configData.ReleaseDelay;
                 ToggleKey = configData.ToggleKey;
                 PauseKey = configData.PauseKey;
+                MiniWindowX = configData.MiniWindowX;
+                MiniWindowY = configData.MiniWindowY;
+                MainWindowX = configData.MainWindowX;
+                MainWindowY = configData.MainWindowY;
 
                 _profiles = configData.Profiles ?? new List<AshProfile>();
                 _activeProfile = configData.ActiveProfile;
@@ -405,6 +421,10 @@ namespace AshClicker
 
             public int ToggleKey { get; set; }
             public int PauseKey { get; set; }
+            public int? MiniWindowX { get; set; }
+            public int? MiniWindowY { get; set; }
+            public int? MainWindowX { get; set; }
+            public int? MainWindowY { get; set; }
         }
     }
 }

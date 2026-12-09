@@ -124,6 +124,43 @@ namespace AshClicker
             Location = new Point(area.Right - Width - 16, area.Bottom - Height - 16);
         }
 
+        public void RestorePosition()
+        {
+            var config = AshConfigPool.Instance;
+            if (config.MiniWindowX.HasValue && config.MiniWindowY.HasValue)
+            {
+                Location = new Point(config.MiniWindowX.Value, config.MiniWindowY.Value);
+            }
+            else
+            {
+                MoveToDefaultPosition();
+            }
+
+            KeepOnScreen();
+            SavePosition();
+        }
+
+        public void SavePosition()
+        {
+            var config = AshConfigPool.Instance;
+            if (config.MiniWindowX == Left && config.MiniWindowY == Top) return;
+
+            config.MiniWindowX = Left;
+            config.MiniWindowY = Top;
+            config.SaveConfig();
+        }
+
+        private void KeepOnScreen()
+        {
+            // 显示器断开或分辨率改变后，确保整个状态条仍可见。
+            if (!IsOnAnyScreen(Bounds)) MoveToDefaultPosition();
+
+            var area = Screen.FromRectangle(Bounds).WorkingArea;
+            Location = new Point(
+                Math.Max(area.Left, Math.Min(Left, area.Right - Width)),
+                Math.Max(area.Top, Math.Min(Top, area.Bottom - Height)));
+        }
+
         private void OnPaint(object sender, PaintEventArgs e)
         {
             using (var pen = new Pen(Color.FromArgb(180, 180, 180)))
@@ -167,13 +204,10 @@ namespace AshClicker
 
         private void OnDragEnd(object sender, MouseEventArgs e)
         {
+            if (!_dragging || e.Button != MouseButtons.Left) return;
             _dragging = false;
-
-            // 拖到屏幕外时拉回默认位置，避免找不到
-            if (!IsOnAnyScreen(Bounds))
-            {
-                MoveToDefaultPosition();
-            }
+            KeepOnScreen();
+            SavePosition();
         }
 
         private static bool IsOnAnyScreen(Rectangle bounds)
